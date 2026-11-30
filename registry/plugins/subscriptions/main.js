@@ -8,6 +8,7 @@ var STRINGS = {
     empty: 'Track your subscriptions', emptyHint: 'Type a name, the price and the day of the month it renews, e.g. “Spotify 54990 3”. Add “yearly” and a date for yearly ones: “Domain 250000 2027-03-01 yearly”.',
     perMonth: 'per month', perYear: '{a} per year', active: '{n} active', soon: 'Next 14 days', later: 'Later', paused: 'Paused',
     today: 'Today', tomorrow: 'Tomorrow', inDays: 'in {n} days', yearly: 'Yearly', monthly: 'Monthly', more: '+{n} more',
+    markPaid: 'Mark paid', paid: 'Paid',
     invalid: 'Try “Netflix 186000 15”: a name, the price, then the day it renews', full: 'Up to 30 subscriptions',
     added: 'Added {n} · next {d}', removed: 'Removed {n}', pausedFlash: 'Paused {n}', resumed: 'Resumed {n}',
     remindToday: '{n} renews today', remindTomorrow: '{n} renews tomorrow', remindDays: '{n} renews in {d} days', remindBody: '{a} on {d}',
@@ -20,6 +21,7 @@ var STRINGS = {
     empty: 'Catat langganan Anda', emptyHint: 'Ketik nama, harga, dan tanggal perpanjangan tiap bulan, mis. “Spotify 54990 3”. Untuk yang tahunan tambahkan “tahunan” dan tanggalnya: “Domain 250rb 2027-03-01 tahunan”.',
     perMonth: 'per bulan', perYear: '{a} per tahun', active: '{n} aktif', soon: '14 hari ke depan', later: 'Berikutnya', paused: 'Dijeda',
     today: 'Hari ini', tomorrow: 'Besok', inDays: '{n} hari lagi', yearly: 'Tahunan', monthly: 'Bulanan', more: '+{n} lagi',
+    markPaid: 'Tandai lunas', paid: 'Lunas',
     invalid: 'Coba “Netflix 186000 15”: nama, harga, lalu tanggal perpanjangan', full: 'Maksimal 30 langganan',
     added: '{n} ditambahkan · berikutnya {d}', removed: '{n} dihapus', pausedFlash: '{n} dijeda', resumed: '{n} dilanjutkan',
     remindToday: '{n} diperpanjang hari ini', remindTomorrow: '{n} diperpanjang besok', remindDays: '{n} diperpanjang {d} hari lagi', remindBody: '{a} pada {d}',
@@ -41,7 +43,7 @@ var CURRENCIES = {
   AUD: { sym: 'A$', dp: 2, th: ',', dec: '.' }, JPY: { sym: '¥', dp: 0, th: ',', dec: '.' }
 };
 
-var subs = notch.storage.get('subs') || [];        // [{ id, name, amount, cycle: 'monthly'|'yearly', day, month?, from?, paused? }]
+var subs = notch.storage.get('subs') || [];        // [{ id, name, amount, cycle: 'monthly'|'yearly', day, month?, from?, paused?, paidDate? }]
 var notified = notch.storage.get('notified') || {}; // 'id@YYYY-MM-DD' → true, one reminder per renewal
 var editing = false;
 
@@ -143,6 +145,7 @@ function parseLine(text) {
 // ---- Totals and reminders ----
 
 function active() { return subs.filter(function (s) { return !s.paused; }); }
+function unpaid() { return active().filter(function (s) { return s.paidDate !== ymd(nextCharge(s)); }); }
 function monthlyTotal() { return active().reduce(function (sum, s) { return sum + (s.cycle === 'yearly' ? s.amount / 12 : s.amount); }, 0); }
 function yearlyTotal() { return active().reduce(function (sum, s) { return sum + (s.cycle === 'yearly' ? s.amount : s.amount * 12); }, 0); }
 
@@ -150,7 +153,7 @@ function remind() {
   var before = +(notch.settings.get('remind') || 0), today = ymd(todayNoon()), changed = false;
   Object.keys(notified).forEach(function (k) { if (k.split('@')[1] < today) { delete notified[k]; changed = true; } });
   if (before > 0) {
-    active().forEach(function (s) {
+    unpaid().forEach(function (s) {
       var n = daysLeft(s), next = nextCharge(s), key = s.id + '@' + ymd(next);
       if (n > before || notified[key]) return;
       notified[key] = true; changed = true;
@@ -166,18 +169,27 @@ function remind() {
 function byNext(a, b) { return daysLeft(a) - daysLeft(b) || a.name.localeCompare(b.name); }
 
 function row(s) {
-  var n = daysLeft(s), soon = !s.paused && n <= SOON_DAYS, index = subs.indexOf(s);
-  var when = s.paused ? t('paused') : n <= SOON_DAYS ? whenLabel(n) : dateLabel(nextCharge(s));
-  var color = s.paused ? 'white/40' : n === 0 ? 'orange' : n === 1 ? 'yellow' : soon ? 'white/75' : 'white/45';
+  var next = nextCharge(s), date = ymd(next), paid = s.paidDate === date;
+  var n = daysLeft(s), soon = n <= SOON_DAYS, index = subs.indexOf(s);
+  var urgent = !s.paused && !paid && n <= 1;
+  var when = s.paused ? t('paused') : !paid && soon ? whenLabel(n) : dateLabel(next);
+  var color = urgent ? (n === 0 ? 'orange' : 'yellow') : !s.paused && !paid && soon ? 'white/75' : 'white/45';
   var name = [ui.text(s.name, { style: 'headline', lines: 1 })];
   if (s.cycle === 'yearly') name.push(ui.text(t('yearly'), { style: 'caption', color: 'teal' }));
   var parts = [
-    ui.symbol(s.paused ? 'lucide:pause' : n <= 1 ? 'lucide:alarm-clock' : 'lucide:calendar-sync', { size: 14, color: s.paused ? 'white/35' : n <= 1 ? color : 'white/50' }),
+    ui.symbol(s.paused ? 'lucide:pause' : urgent ? 'lucide:alarm-clock' : 'lucide:calendar-sync', { size: 14, color: urgent ? color : 'white/50' }),
     ui.hstack(name, { spacing: 6 }),
     ui.spacer(),
     ui.text(money(s.amount), { style: 'mono', color: s.paused ? 'white/40' : 'white/85' }),
-    ui.text(when, { style: 'caption', weight: n <= 1 && !s.paused ? 'semibold' : 'regular', color: color, width: 92, align: 'trailing' })
+    ui.text(when, { style: 'caption', weight: urgent ? 'semibold' : 'regular', color: color, width: 92, align: 'trailing' })
   ];
+  if (!s.paused) {
+    var payment = ui.button(t(paid ? 'paid' : 'markPaid'), 'paid:' + s.id + ':' + date, {
+      symbol: paid ? 'lucide:square-check' : 'lucide:square', compact: true,
+      labelColor: paid ? 'green' : 'white/75'
+    });
+    parts.push(ui.hstack([ui.spacer(), payment], { width: 116, spacing: 0 }));
+  }
   if (editing) {
     parts.push(ui.button('', 'pause:' + index, { symbol: s.paused ? 'lucide:play' : 'lucide:pause', compact: true }));
     parts.push(ui.button('', 'remove:' + index, { symbol: 'lucide:x', compact: true }));
@@ -225,7 +237,7 @@ function render() {
 
 // Beside the notch: a renewal today or tomorrow.
 function compact() {
-  var due = active().filter(function (s) { return daysLeft(s) <= 1; }).sort(byNext);
+  var due = unpaid().filter(function (s) { return daysLeft(s) <= 1; }).sort(byNext);
   if (!due.length) return null;
   var first = due[0], today = daysLeft(first) === 0;
   var text = tf(today ? 'compactToday' : 'compactTomorrow', { n: first.name }) + (due.length > 1 ? ' +' + (due.length - 1) : '');
@@ -244,6 +256,15 @@ function onAction(action, value) {
     return;
   }
   if (action === 'edit') { editing = !editing; return; }
+  if (action.indexOf('paid:') === 0) {
+    var parts = action.split(':'), date = parts[2];
+    var target = subs.find(function (s) { return s.id === parts[1]; });
+    if (!target || target.paused || date !== ymd(nextCharge(target))) return;
+    if (target.paidDate === date) delete target.paidDate;
+    else target.paidDate = date;
+    save();
+    return;
+  }
   var i = +action.split(':')[1], sub = subs[i];
   if (!sub) return;
   if (action.indexOf('pause:') === 0) {

@@ -1189,7 +1189,7 @@
     {
       "id": "app.useponi.subscriptions",
       "name": "Subscriptions",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Poni",
       "description": "What your subscriptions cost per month and per year, which ones renew in the next two weeks, and a reminder a few days before each charge.",
       "symbol": "lucide:calendar-sync",
@@ -1234,13 +1234,13 @@
         {
           "path": "main.js",
           "url": "https://raw.githubusercontent.com/muhghazaliakbar/poni-releases/main/registry/plugins/subscriptions/main.js",
-          "sha256": "ff8d596d953864d7b8d1fe6b3b80d4fa850f5c076318cbe2421b69d500e03ef5",
-          "size": 14590
+          "sha256": "09c06a3f3c6728a148022fd6a7908343785fe6ea3ad17acabd22827900a08449",
+          "size": 15534
         },
         {
           "path": "manifest.json",
           "url": "https://raw.githubusercontent.com/muhghazaliakbar/poni-releases/main/registry/plugins/subscriptions/manifest.json",
-          "sha256": "827c24f306e74eb0bb9c51e36733e83d0d61eb77c60083cb0dfd308234d5e4c6",
+          "sha256": "f945979aae21f8595052319b88659ba7ba8a7c86111c5f67f3ae0eb0e2ba06b7",
           "size": 2311
         }
       ]
